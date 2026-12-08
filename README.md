@@ -12,6 +12,24 @@ npm start
 
 Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a different port.
 
+Run the data handling checks with:
+
+```sh
+npm test
+```
+
+## Dashboard controls
+
+Filter by service and date range. The service list can be sorted by:
+
+- Requests (largest or smallest)
+- Error rate (highest or lowest)
+- Total cost (highest or lowest; unavailable costs sort last)
+- Average p95 latency (slowest or fastest)
+- Service name (A–Z or Z–A)
+
+The request-volume chart and error-rate sparkline use separate labeled scales. The trend card compares the first and second halves of valid p95 readings within the current service/date selection; when no service is selected, it uses Search as the default signal service. Data quality notes are visible on the page.
+
 ## API
 
 `GET /api/usage` returns metadata, filtered summary metrics, per-service totals, daily series, normalized records, and the trend observation. Optional query parameters:
@@ -33,7 +51,7 @@ The source file is kept intact; cleanup happens at load time in `server.mjs`:
 - Kept null p95 values as missing and exclude them from latency averages.
 - Sorted records by date and service for predictable responses.
 
-The dashboard flags Search latency: its mean daily p95 rises from about 249 ms during Oct 1–10 to about 1,005 ms during Oct 21–30. These are comparisons of daily p95 readings, not a recomputation from request-level traces.
+The full-range Search latency signal compares the first and second halves of its valid daily p95 readings. These are comparisons of daily p95 readings, not a recomputation from request-level traces.
 
 ## Data inventory
 

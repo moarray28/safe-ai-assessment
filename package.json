@@ -4,6 +4,7 @@
   "private": true,
   "description": "A compact operations dashboard for daily service usage",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node --test"
   }
 }

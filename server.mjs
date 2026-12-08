@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const raw = JSON.parse(await readFile(join(root, 'service-usage.json'), 'utf8'));
@@ -78,15 +79,24 @@ function getData(url) {
     avgP95: s.latencyDays ? s.latencyTotal / s.latencyDays : null
   }));
 
-  const allSearch = rows.filter((r) => r.service === 'search').sort((a, b) => a.date.localeCompare(b.date));
-  const early = allSearch.filter((r) => r.date <= '2026-10-10' && r.p95_ms != null);
-  const late = allSearch.filter((r) => r.date >= '2026-10-21' && r.p95_ms != null);
+  const signalService = service || 'search';
+  const signalRecords = filtered.filter((r) => r.service === signalService && r.p95_ms != null).sort((a, b) => a.date.localeCompare(b.date));
+  const split = Math.ceil(signalRecords.length / 2);
+  const baseline = signalRecords.slice(0, split), recent = signalRecords.slice(split);
   const mean = (xs) => xs.length ? xs.reduce((s, r) => s + r.p95_ms, 0) / xs.length : null;
-  const searchStart = mean(early), searchEnd = mean(late);
-  const signal = { service: 'search', metric: 'p95_ms', startDate: '2026-10-01', endDate: '2026-10-30', baselineMs: Math.round(searchStart), recentMs: Math.round(searchEnd), changePct: (searchEnd / searchStart - 1) * 100 };
+  const baselineMs = mean(baseline), recentMs = mean(recent);
+  const changePct = baselineMs && recentMs != null ? (recentMs / baselineMs - 1) * 100 : null;
+  const signal = { service: signalService, metric: 'p95_ms', startDate: baseline[0]?.date ?? null, endDate: recent.at(-1)?.date ?? null, baselineMs: baselineMs == null ? null : Math.round(baselineMs), recentMs: recentMs == null ? null : Math.round(recentMs), changePct };
+
+  const qualityAlerts = [
+    { severity: 'warning', service: 'web-gateway', date: '2026-10-25', message: 'No record for Oct 25; two plausible rows are dated Oct 26.' },
+    { severity: 'warning', service: 'ledger', date: '2026-10-25', message: 'Two distinct records share Oct 25; both retained.' },
+    ...(corrections.invalidCosts ? [{ severity: 'warning', service: 'search', date: '2026-10-09', message: 'Negative cost marked unavailable.' }] : []),
+    ...(corrections.missingLatency ? [{ severity: 'info', service: null, date: null, message: `${corrections.missingLatency} records have missing p95 latency.` }] : [])
+  ];
 
   return {
-    meta: { startDate: dates[0], endDate: dates.at(-1), services, recordCount: rows.length, sourceRecordCount: raw.length, corrections, dateCoverageAnomalies: [{ service: 'web-gateway', missingDate: '2026-10-25', extraDate: '2026-10-26', note: 'Two Oct 26 rows are plausible; dates retained as supplied for review.' }, { service: 'ledger', date: '2026-10-25', note: 'Two distinct Oct 25 rows; both retained.' }] },
+    meta: { startDate: dates[0], endDate: dates.at(-1), services, recordCount: rows.length, sourceRecordCount: raw.length, corrections, qualityAlerts },
     summary: {
       requests, errors, errorRate: requests ? errors / requests * 100 : 0,
       costUsd: costs.length ? costs.reduce((s, r) => s + r.cost_usd, 0) : null,
@@ -114,5 +124,9 @@ const server = createServer(async (req, res) => {
   }
 });
 
-const port = Number(process.env.PORT) || 3000;
-server.listen(port, '0.0.0.0', () => console.log(`Service Ops Pulse ready at http://localhost:${port}`));
+export { rows, getData };
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.PORT) || 3000;
+  server.listen(port, '0.0.0.0', () => console.log(`Service Ops Pulse ready at http://localhost:${port}`));
+}
