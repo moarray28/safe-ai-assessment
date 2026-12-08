@@ -2,8 +2,6 @@ const $ = (id) => document.getElementById(id);
 const service = $('service'), from = $('from'), to = $('to');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const sortBy = $('sort-by'), sortDirection = $('sort-direction');
-let latestStats = [];
 function setText(id, value) { $(id).textContent = value; }
 
 async function refresh() {
@@ -45,8 +43,6 @@ async function refresh() {
   const qualityAlerts = Array.isArray(data.meta?.qualityAlerts) ? data.meta.qualityAlerts : null;
   renderQuality(qualityAlerts, service.value);
   renderChart(data.series);
-  latestStats = data.serviceStats;
-  renderServices(latestStats);
 }
 
 function renderQuality(alerts, selectedService) {
@@ -124,36 +120,7 @@ function renderErrorTrend(series) {
   spark.setAttribute('aria-label', `Error rate trend across the selected date range, from ${values[0].toFixed(2)} percent to ${latest.errorRate.toFixed(2)} percent`);
 }
 
-function renderServices(stats) {
-  const list = $('service-list'); list.replaceChildren();
-  const metric = sortBy.value;
-  const direction = sortDirection.dataset.direction === 'asc' ? 1 : -1;
-  const sorted = [...stats].sort((a, b) => {
-    if (metric !== 'service' && (a[metric] == null || b[metric] == null) && a[metric] !== b[metric]) return a[metric] == null ? 1 : -1;
-    const av = metric === 'service' ? a.service : a[metric];
-    const bv = metric === 'service' ? b.service : b[metric];
-    return (typeof av === 'string' ? av.localeCompare(bv) : av - bv) * direction;
-  });
-  const values = sorted.map((s) => metric === 'service' ? s.requests : s[metric] ?? 0);
-  const max = Math.max(1, ...values);
-  setText('service-count', String(sorted.length));
-  const captions = { requests: 'requests', errorRate: 'error rate', cost: 'cost', avgP95: 'average p95 latency', service: 'service name' };
-  setText('sort-caption', `Sorted by ${captions[metric]} · ${direction === 1 ? 'ascending' : 'descending'}${metric === 'service' ? ' · request volume shown' : ''}`);
-  for (const s of sorted) {
-    const row = document.createElement('div'); row.className = `service-row${service.value === s.service ? ' selected' : ''}`; row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(service.value === s.service)); row.setAttribute('aria-label', `Filter dashboard to ${s.service}`);
-    const name = document.createElement('span'); name.className = 'service-name'; name.textContent = s.service;
-    const sortValue = metric === 'service' ? s.requests : s[metric] ?? 0;
-    const track = document.createElement('span'); track.className = 'bar-track'; const fill = document.createElement('span'); fill.className = 'bar-fill'; fill.style.width = `${metric === 'service' ? 0 : sortValue / max * 100}%`; track.append(fill);
-    const value = document.createElement('span'); value.className = 'service-value';
-    value.textContent = metric === 'errorRate' ? `${sortValue.toFixed(2)}%` : metric === 'cost' ? (s.cost == null ? 'n/a' : money.format(s.cost)) : metric === 'avgP95' ? (s.avgP95 == null ? 'n/a' : `${Math.round(s.avgP95)} ms`) : compact.format(s.requests);
-    row.append(name, track, value); row.addEventListener('click', () => { service.value = service.value === s.service ? '' : s.service; refresh(); }); row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); service.value = service.value === s.service ? '' : s.service; refresh(); } }); list.append(row);
-  }
-}
-
 for (const control of [service, from, to]) control.addEventListener('change', refresh);
-sortBy.addEventListener('change', () => renderServices(latestStats));
-sortDirection.dataset.direction = 'desc';
-sortDirection.addEventListener('click', () => { sortDirection.dataset.direction = sortDirection.dataset.direction === 'desc' ? 'asc' : 'desc'; sortDirection.textContent = sortDirection.dataset.direction === 'desc' ? '↓' : '↑'; sortDirection.setAttribute('aria-label', `Sort ${sortDirection.dataset.direction === 'desc' ? 'descending' : 'ascending'}`); renderServices(latestStats); });
 $('quality-toggle').addEventListener('click', () => { const list = $('quality-list'); const expanded = $('quality-toggle').getAttribute('aria-expanded') === 'true'; list.hidden = expanded; $('quality-toggle').setAttribute('aria-expanded', String(!expanded)); $('quality-toggle').textContent = expanded ? 'Show' : 'Hide'; });
 $('reset').addEventListener('click', () => { service.value = ''; from.value = '2026-10-01'; to.value = '2026-10-30'; refresh(); });
 refresh().catch((error) => { console.error(error); setText('chart-caption', 'Unable to load usage data. Check the local API and refresh.'); });

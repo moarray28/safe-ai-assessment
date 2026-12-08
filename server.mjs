@@ -51,14 +51,6 @@ function getData(url) {
   const services = [...new Set(rows.map((r) => r.service))].sort();
   const dates = rows.map((r) => r.date);
 
-  const byService = new Map();
-  for (const r of filtered) {
-    const a = byService.get(r.service) ?? { service: r.service, requests: 0, errors: 0, cost: 0, costDays: 0, latencyTotal: 0, latencyDays: 0 };
-    a.requests += r.requests; a.errors += r.errors;
-    if (r.cost_usd != null) { a.cost += r.cost_usd; a.costDays++; }
-    if (r.p95_ms != null) { a.latencyTotal += r.p95_ms; a.latencyDays++; }
-    byService.set(r.service, a);
-  }
   const daily = new Map();
   for (const r of filtered) {
     const a = daily.get(r.date) ?? { date: r.date, requests: 0, errors: 0, latencyTotal: 0, latencyDays: 0, cost: 0, costDays: 0 };
@@ -73,12 +65,6 @@ function getData(url) {
     p95_ms: d.latencyDays ? d.latencyTotal / d.latencyDays : null,
     cost_usd: d.costDays ? d.cost : null
   }));
-  const serviceStats = [...byService.values()].map((s) => ({
-    ...s, errorRate: s.requests ? s.errors / s.requests * 100 : 0,
-    cost: s.costDays ? s.cost : null,
-    avgP95: s.latencyDays ? s.latencyTotal / s.latencyDays : null
-  }));
-
   const signalService = service || 'search';
   const signalRecords = filtered.filter((r) => r.service === signalService && r.p95_ms != null).sort((a, b) => a.date.localeCompare(b.date));
   const split = Math.ceil(signalRecords.length / 2);
@@ -103,7 +89,7 @@ function getData(url) {
       avgP95Ms: latency.length ? latency.reduce((s, r) => s + r.p95_ms, 0) / latency.length : null,
       costCoverage: { valid: costs.length, total: filtered.length }, latencyCoverage: { valid: latency.length, total: filtered.length }
     },
-    serviceStats, series, records: filtered, signal
+    series, records: filtered, signal
   };
 }
 
