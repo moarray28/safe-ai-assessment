@@ -32,7 +32,7 @@ async function refresh() {
   setText('coverage', `${data.summary.costCoverage.valid} of ${data.summary.costCoverage.total} daily records`);
   const signal = data.signal;
   setText('signal-title', `${signal.service} latency trend`);
-  setText('signal-period', signal.startDate && signal.endDate ? `P95 LATENCY · ${signal.startDate.slice(5)} — ${signal.endDate.slice(5)}` : 'P95 LATENCY · SELECTED PERIOD');
+  setText('signal-period', 'P95 LATENCY · SELECTED RANGE');
   if (signal.changePct == null) {
     setText('signal-change', '—');
     setText('signal-detail', 'Not enough valid latency readings in the selected range to compare two periods.');
@@ -56,7 +56,7 @@ function renderQuality(alerts, selectedService) {
     list.replaceChildren();
     setText('quality-count', 'API response is missing quality notes');
     const li = document.createElement('li');
-    li.textContent = 'Restart the server so it loads the current data API, then refresh this page.';
+    li.textContent = 'Restart the server to load the current data API.';
     list.append(li);
     return;
   }
@@ -66,7 +66,7 @@ function renderQuality(alerts, selectedService) {
   setText('quality-count', visible.length ? `${visible.length} item${visible.length === 1 ? '' : 's'} to review` : 'No known issues in this view');
   for (const item of visible) {
     const li = document.createElement('li');
-    const serviceName = item.service ? `${item.service}${item.date ? ` · ${item.date}` : ''}: ` : '';
+    const serviceName = item.service ? `${item.service}: ` : '';
     li.textContent = serviceName + item.message;
     list.append(li);
   }
@@ -75,7 +75,7 @@ function renderQuality(alerts, selectedService) {
 function renderChart(series) {
   const svg = $('chart'), width = 800, height = 208;
   svg.replaceChildren();
-  if (!series.length) { setText('scale-top', '—'); setText('scale-mid', '—'); setText('scale-bottom', '0'); $('x-labels').replaceChildren(); renderErrorTrend([]); return; }
+  if (!series.length) { setText('scale-top', '—'); setText('scale-mid', '—'); setText('scale-bottom', '0'); renderErrorTrend([]); return; }
   const ns = 'http://www.w3.org/2000/svg';
   const values = series.map((x) => x.requests);
   const min = Math.min(...values), max = Math.max(...values);
@@ -109,14 +109,11 @@ function renderChart(series) {
     const title = document.createElementNS(ns, 'title'); title.textContent = `${p.d.date}: ${p.d.requests.toLocaleString()} requests, ${p.d.errorRate.toFixed(2)}% errors`; circle.append(title); svg.append(circle);
   }
   renderErrorTrend(series);
-  const labels = $('x-labels'); labels.replaceChildren();
-  const indexes = [...new Set([0, Math.floor((series.length - 1) / 3), Math.floor(2 * (series.length - 1) / 3), series.length - 1])];
-  indexes.forEach((i) => { const span = document.createElement('span'); span.textContent = series[i].date.slice(5); labels.append(span); });
 }
 
 function renderErrorTrend(series) {
   const spark = $('error-spark'); spark.replaceChildren();
-  if (!series.length) { setText('error-rate-latest', '—'); setText('error-date-start', '—'); setText('error-date-end', '—'); return; }
+  if (!series.length) { setText('error-rate-latest', '—'); return; }
   const max = Math.max(.01, ...series.map((x) => x.errorRate));
   const values = series.map((x) => x.errorRate);
   const width = 400, height = 42, ns = 'http://www.w3.org/2000/svg';
@@ -124,8 +121,7 @@ function renderErrorTrend(series) {
   const points = values.map((value, i) => `${series.length === 1 ? width / 2 : i * width / (series.length - 1)},${height - 3 - value / max * (height - 6)}`);
   const path = document.createElementNS(ns, 'path'); path.setAttribute('d', `M ${points.join(' L ')}`); svg.append(path); spark.append(svg);
   const latest = series.at(-1); setText('error-rate-latest', `${latest.errorRate.toFixed(2)}%`);
-  setText('error-date-start', series[0].date.slice(5)); setText('error-date-end', latest.date.slice(5));
-  spark.setAttribute('aria-label', `Error rate from ${series[0].date}: ${values[0].toFixed(2)} percent to ${latest.date}: ${latest.errorRate.toFixed(2)} percent`);
+  spark.setAttribute('aria-label', `Error rate trend across the selected date range, from ${values[0].toFixed(2)} percent to ${latest.errorRate.toFixed(2)} percent`);
 }
 
 function renderServices(stats) {
@@ -133,23 +129,24 @@ function renderServices(stats) {
   const metric = sortBy.value;
   const direction = sortDirection.dataset.direction === 'asc' ? 1 : -1;
   const sorted = [...stats].sort((a, b) => {
-    const av = metric === 'service' ? a.service : a[metric] ?? -Infinity;
-    const bv = metric === 'service' ? b.service : b[metric] ?? -Infinity;
+    if (metric !== 'service' && (a[metric] == null || b[metric] == null) && a[metric] !== b[metric]) return a[metric] == null ? 1 : -1;
+    const av = metric === 'service' ? a.service : a[metric];
+    const bv = metric === 'service' ? b.service : b[metric];
     return (typeof av === 'string' ? av.localeCompare(bv) : av - bv) * direction;
   });
-  const values = sorted.map((s) => metric === 'service' ? 0 : s[metric] ?? 0);
+  const values = sorted.map((s) => metric === 'service' ? s.requests : s[metric] ?? 0);
   const max = Math.max(1, ...values);
   setText('service-count', String(sorted.length));
   const captions = { requests: 'requests', errorRate: 'error rate', cost: 'cost', avgP95: 'average p95 latency', service: 'service name' };
-  setText('sort-caption', `Sorted by ${captions[metric]} · ${direction === 1 ? 'ascending' : 'descending'}`);
+  setText('sort-caption', `Sorted by ${captions[metric]} · ${direction === 1 ? 'ascending' : 'descending'}${metric === 'service' ? ' · request volume shown' : ''}`);
   for (const s of sorted) {
-    const row = document.createElement('div'); row.className = 'service-row'; row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-label', `Filter to ${s.service}`);
+    const row = document.createElement('div'); row.className = `service-row${service.value === s.service ? ' selected' : ''}`; row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(service.value === s.service)); row.setAttribute('aria-label', `Filter dashboard to ${s.service}`);
     const name = document.createElement('span'); name.className = 'service-name'; name.textContent = s.service;
-    const sortValue = metric === 'service' ? 0 : s[metric] ?? 0;
+    const sortValue = metric === 'service' ? s.requests : s[metric] ?? 0;
     const track = document.createElement('span'); track.className = 'bar-track'; const fill = document.createElement('span'); fill.className = 'bar-fill'; fill.style.width = `${metric === 'service' ? 0 : sortValue / max * 100}%`; track.append(fill);
     const value = document.createElement('span'); value.className = 'service-value';
-    value.textContent = metric === 'service' ? '—' : metric === 'errorRate' ? `${sortValue.toFixed(2)}%` : metric === 'cost' ? (s.cost == null ? 'n/a' : money.format(s.cost)) : metric === 'avgP95' ? (s.avgP95 == null ? 'n/a' : `${Math.round(s.avgP95)} ms`) : compact.format(s.requests);
-    row.append(name, track, value); row.addEventListener('click', () => { service.value = s.service; refresh(); }); row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); service.value = s.service; refresh(); } }); list.append(row);
+    value.textContent = metric === 'errorRate' ? `${sortValue.toFixed(2)}%` : metric === 'cost' ? (s.cost == null ? 'n/a' : money.format(s.cost)) : metric === 'avgP95' ? (s.avgP95 == null ? 'n/a' : `${Math.round(s.avgP95)} ms`) : compact.format(s.requests);
+    row.append(name, track, value); row.addEventListener('click', () => { service.value = service.value === s.service ? '' : s.service; refresh(); }); row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); service.value = service.value === s.service ? '' : s.service; refresh(); } }); list.append(row);
   }
 }
 

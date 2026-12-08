@@ -30,7 +30,7 @@ test('service/date filters affect summary and trend signal', () => {
 
 test('quality alerts describe unresolved date and metric anomalies', () => {
   const result = getData(new URL('http://localhost/api/usage'));
-  assert.ok(result.meta.qualityAlerts.some((item) => item.service === 'web-gateway' && item.message.includes('Oct 25')));
-  assert.ok(result.meta.qualityAlerts.some((item) => item.service === 'ledger' && item.message.includes('Two distinct')));
-  assert.ok(result.meta.qualityAlerts.some((item) => item.message.includes('Negative cost')));
+  assert.ok(result.meta.qualityAlerts.some((item) => item.service === 'web-gateway' && item.date === '2026-10-25'));
+  assert.ok(result.meta.qualityAlerts.some((item) => item.service === 'ledger' && item.date === '2026-10-25' && item.message.includes('Two distinct')));
+  assert.ok(result.meta.qualityAlerts.some((item) => item.message.includes('negative cost')));
 });

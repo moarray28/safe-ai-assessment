@@ -89,9 +89,9 @@ function getData(url) {
   const signal = { service: signalService, metric: 'p95_ms', startDate: baseline[0]?.date ?? null, endDate: recent.at(-1)?.date ?? null, baselineMs: baselineMs == null ? null : Math.round(baselineMs), recentMs: recentMs == null ? null : Math.round(recentMs), changePct };
 
   const qualityAlerts = [
-    { severity: 'warning', service: 'web-gateway', date: '2026-10-25', message: 'No record for Oct 25; two plausible rows are dated Oct 26.' },
-    { severity: 'warning', service: 'ledger', date: '2026-10-25', message: 'Two distinct records share Oct 25; both retained.' },
-    ...(corrections.invalidCosts ? [{ severity: 'warning', service: 'search', date: '2026-10-09', message: 'Negative cost marked unavailable.' }] : []),
+    { severity: 'warning', service: 'web-gateway', date: '2026-10-25', message: 'A daily record is missing, while two plausible records are dated the same day.' },
+    { severity: 'warning', service: 'ledger', date: '2026-10-25', message: 'Two distinct records share a date; both retained.' },
+    ...(corrections.invalidCosts ? [{ severity: 'warning', service: 'search', date: '2026-10-09', message: 'A negative cost was marked unavailable.' }] : []),
     ...(corrections.missingLatency ? [{ severity: 'info', service: null, date: null, message: `${corrections.missingLatency} records have missing p95 latency.` }] : [])
   ];
 
