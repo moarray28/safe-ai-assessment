@@ -40,17 +40,41 @@ function renderChart(series) {
   const svg = $('chart'), width = 800, height = 208;
   svg.replaceChildren();
   if (!series.length) { setText('scale-top', '—'); setText('scale-mid', '—'); $('x-labels').replaceChildren(); return; }
-  const max = Math.max(1, ...series.map((x) => x.requests));
-  setText('scale-top', compact.format(max)); setText('scale-mid', compact.format(max / 2));
-  const points = series.map((d, i) => ({ x: series.length === 1 ? width / 2 : i * width / (series.length - 1), y: height - d.requests / max * (height - 8), d }));
   const ns = 'http://www.w3.org/2000/svg';
+  const values = series.map((x) => x.requests);
+  const min = Math.min(...values), max = Math.max(...values);
+  const spread = max - min;
+  const pad = Math.max(spread * .16, max * .025, 1);
+  const lower = Math.max(0, min - pad), upper = max + pad;
+  const range = Math.max(1, upper - lower);
+  const yFor = (value) => 8 + (upper - value) / range * (height - 24);
+  setText('scale-top', compact.format(upper));
+  setText('scale-mid', compact.format((upper + lower) / 2));
+  const points = series.map((d, i) => ({ x: series.length === 1 ? width / 2 : i * width / (series.length - 1), y: yFor(d.requests), d }));
+  const defs = document.createElementNS(ns, 'defs');
+  const lineGradient = document.createElementNS(ns, 'linearGradient');
+  lineGradient.setAttribute('id', 'requests-gradient'); lineGradient.setAttribute('x1', '0'); lineGradient.setAttribute('y1', '0'); lineGradient.setAttribute('x2', '1'); lineGradient.setAttribute('y2', '0');
+  for (const [offset, color] of [['0%', '#7183e3'], ['52%', '#5367c9'], ['100%', '#493eaa']]) {
+    const stop = document.createElementNS(ns, 'stop'); stop.setAttribute('offset', offset); stop.setAttribute('stop-color', color); lineGradient.append(stop);
+  }
+  defs.append(lineGradient);
+  const areaGradient = document.createElementNS(ns, 'linearGradient');
+  areaGradient.setAttribute('id', 'requests-area-gradient'); areaGradient.setAttribute('x1', '0'); areaGradient.setAttribute('y1', '0'); areaGradient.setAttribute('x2', '0'); areaGradient.setAttribute('y2', '1');
+  for (const [offset, opacity] of [['0%', '.20'], ['100%', '0']]) {
+    const stop = document.createElementNS(ns, 'stop'); stop.setAttribute('offset', offset); stop.setAttribute('stop-color', '#6879db'); stop.setAttribute('stop-opacity', opacity); areaGradient.append(stop);
+  }
+  defs.append(areaGradient); svg.append(defs);
   const path = document.createElementNS(ns, 'path'); path.setAttribute('class', 'area'); path.setAttribute('d', `M ${points[0].x} ${height} L ${points.map((p) => `${p.x} ${p.y}`).join(' L ')} L ${points.at(-1).x} ${height} Z`); svg.append(path);
   const step = width / Math.max(series.length, 1);
   for (const p of points) {
     const rect = document.createElementNS(ns, 'rect'); const barHeight = Math.min(height - 4, p.d.errorRate * 8);
-    rect.setAttribute('x', p.x - Math.max(2, step * .28)); rect.setAttribute('y', height - barHeight); rect.setAttribute('width', Math.max(4, step * .56)); rect.setAttribute('height', barHeight); svg.append(rect);
+    rect.setAttribute('x', p.x - Math.max(2, step * .28)); rect.setAttribute('y', height - barHeight); rect.setAttribute('width', Math.max(4, step * .56)); rect.setAttribute('height', barHeight); rect.setAttribute('rx', '2'); rect.setAttribute('class', 'error-bar'); svg.append(rect);
   }
   const line = document.createElementNS(ns, 'path'); line.setAttribute('class', 'line'); line.setAttribute('d', `M ${points.map((p) => `${p.x} ${p.y}`).join(' L ')}`); svg.append(line);
+  for (const p of points) {
+    const circle = document.createElementNS(ns, 'circle'); circle.setAttribute('cx', p.x); circle.setAttribute('cy', p.y); circle.setAttribute('r', series.length > 24 ? '2.4' : '3.4'); circle.setAttribute('class', 'point');
+    const title = document.createElementNS(ns, 'title'); title.textContent = `${p.d.date}: ${p.d.requests.toLocaleString()} requests, ${p.d.errorRate.toFixed(2)}% errors`; circle.append(title); svg.append(circle);
+  }
   const labels = $('x-labels'); labels.replaceChildren();
   const indexes = [...new Set([0, Math.floor((series.length - 1) / 3), Math.floor(2 * (series.length - 1) / 3), series.length - 1])];
   indexes.forEach((i) => { const span = document.createElement('span'); span.textContent = series[i].date.slice(5); labels.append(span); });
