@@ -1,0 +1,9 @@
+{
+  "name": "service-ops-pulse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A compact operations dashboard for daily service usage",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}
