@@ -42,13 +42,24 @@ async function refresh() {
     setText('signal-detail', `Average daily p95 ${direction} from ${signal.baselineMs} ms to ${signal.recentMs} ms across the selected range.`);
   }
   setText('chart-caption', service.value ? `Daily requests for ${service.value}` : 'Daily requests across selected services');
-  renderQuality(data.meta.qualityAlerts, service.value);
+  const qualityAlerts = Array.isArray(data.meta?.qualityAlerts) ? data.meta.qualityAlerts : null;
+  renderQuality(qualityAlerts, service.value);
   renderChart(data.series);
   latestStats = data.serviceStats;
   renderServices(latestStats);
 }
 
 function renderQuality(alerts, selectedService) {
+  if (!Array.isArray(alerts)) {
+    const panel = $('quality'), list = $('quality-list');
+    panel.hidden = false;
+    list.replaceChildren();
+    setText('quality-count', 'API response is missing quality notes');
+    const li = document.createElement('li');
+    li.textContent = 'Restart the server so it loads the current data API, then refresh this page.';
+    list.append(li);
+    return;
+  }
   const visible = alerts.filter((item) => !item.service || !selectedService || item.service === selectedService);
   const panel = $('quality'), list = $('quality-list'); list.replaceChildren();
   panel.hidden = visible.length === 0;
