@@ -5,11 +5,18 @@ const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
 function setText(id, value) { $(id).textContent = value; }
 
 async function refresh() {
+  if (from.value && to.value && from.value > to.value) {
+    to.setCustomValidity('End date must be on or after the start date.');
+    to.reportValidity();
+    return;
+  }
+  to.setCustomValidity('');
   const params = new URLSearchParams();
   if (service.value) params.set('service', service.value);
   if (from.value) params.set('from', from.value);
   if (to.value) params.set('to', to.value);
   const response = await fetch(`/api/usage?${params}`);
+  if (!response.ok) throw new Error(`Usage API returned ${response.status}`);
   const data = await response.json();
   if (!service.options.length || service.options.length === 1) {
     for (const name of data.meta.services) {
